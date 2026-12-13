@@ -1,5 +1,10 @@
 import { assertEquals } from "std/assert/mod.ts";
-import { getDidFromUri, toUTCString, uriToPostLink } from "./utils.ts";
+import {
+  getDidFromUri,
+  getEmbedImages,
+  toUTCString,
+  uriToPostLink,
+} from "./utils.ts";
 
 Deno.test("getDidFromUri", () => {
   const src = "at://did:plc:user/app.bsky.feed.post/rkey";
@@ -23,4 +28,44 @@ Deno.test("uriToPostLink", () => {
   // usePsky = true
   const expectedPsky = "https://psky.app/profile/did:plc:user/post/rkey";
   assertEquals(uriToPostLink(src, true), expectedPsky);
+});
+
+Deno.test("getEmbedImages supports gallery embeds", () => {
+  const items = Array.from({ length: 5 }, (_, index) => ({
+    $type: "app.bsky.embed.gallery#viewImage",
+    thumbnail: `https://cdn.example/${index}-thumb.jpg`,
+    fullsize: `https://cdn.example/${index}.jpg`,
+    alt: `image ${index}`,
+  }));
+  const images = getEmbedImages({
+    $type: "app.bsky.embed.gallery#view",
+    items,
+  });
+
+  assertEquals(images.length, 5);
+  assertEquals(images[4], {
+    thumb: "https://cdn.example/4-thumb.jpg",
+    fullsize: "https://cdn.example/4.jpg",
+    alt: "image 4",
+  });
+});
+
+Deno.test("getEmbedImages supports legacy and wrapped image embeds", () => {
+  const images = getEmbedImages({
+    $type: "app.bsky.embed.recordWithMedia#view",
+    media: {
+      $type: "app.bsky.embed.images#view",
+      images: [{
+        thumb: "https://cdn.example/thumb.jpg",
+        fullsize: "https://cdn.example/full.jpg",
+        alt: "legacy image",
+      }],
+    },
+  });
+
+  assertEquals(images, [{
+    thumb: "https://cdn.example/thumb.jpg",
+    fullsize: "https://cdn.example/full.jpg",
+    alt: "legacy image",
+  }]);
 });

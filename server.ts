@@ -1,6 +1,6 @@
 import { login } from "./login.ts";
 import { BLUESKY_SERVICE, IS_DEV } from "./constants.ts";
-import { toUTCString, uriToPostLink } from "./utils.ts";
+import { getEmbedImages, toUTCString, uriToPostLink } from "./utils.ts";
 
 import { sanitize, tagNoVoid as tag } from "markup_tag";
 
@@ -10,7 +10,6 @@ const {
   // したがってエラーが出る箇所はAtoprotoAPI.AppBskyFeedDefsを使用する
   // なぜかは不明
   AppBskyFeedDefs,
-  AppBskyEmbedImages,
   AppBskyEmbedRecord,
   AppBskyEmbedRecordWithMedia,
   AppBskyFeedPost,
@@ -39,18 +38,7 @@ function getPost(
 
   const isReply = AppBskyFeedPost.isRecord(post.record) && post.record.reply;
 
-  const media = (
-      //if post with media
-      AppBskyEmbedImages.isView(post.embed)
-    )
-    ? post.embed.images
-    : (
-        //if post with media and Quoted post with media
-        AppBskyEmbedRecordWithMedia.isView(post.embed) &&
-        AppBskyEmbedImages.isView(post.embed.media)
-      )
-    ? post.embed.media.images
-    : [];
+  const media = getEmbedImages(post.embed);
 
   const mediastr = (media.length > 0)
     ? tag(
@@ -108,7 +96,7 @@ function getQuotePost(
   const isReply = AppBskyFeedPost.isRecord(quotePost.value) &&
     quotePost.value.reply;
 
-  const medias: AtoprotoAPI.AppBskyEmbedImages.ViewImage[] = [];
+  const medias: ReturnType<typeof getEmbedImages> = [];
   let embedstr = "";
   if (quotePost.embeds) {
     quotePost.embeds.forEach((embed) => {
@@ -122,11 +110,7 @@ function getQuotePost(
         embed = embed.media;
       }
 
-      if (AppBskyEmbedImages.isView(embed)) {
-        embed.images.forEach((image) => {
-          medias.push(image);
-        });
-      }
+      medias.push(...getEmbedImages(embed));
     });
   }
 
