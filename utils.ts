@@ -28,6 +28,12 @@ export interface EmbedImage {
   alt: string;
 }
 
+export interface EmbedVideo {
+  playlist: string;
+  thumbnail?: string;
+  alt?: string;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object";
 }
@@ -65,4 +71,22 @@ export function getEmbedImages(embed: unknown): EmbedImage[] {
     : [];
 
   return images.filter((image): image is EmbedImage => image !== undefined);
+}
+
+export function getEmbedVideo(embed: unknown): EmbedVideo | undefined {
+  if (!isRecord(embed)) return undefined;
+
+  if (isRecord(embed.media)) {
+    return getEmbedVideo(embed.media);
+  }
+
+  if (typeof embed.playlist !== "string") return undefined;
+
+  return {
+    playlist: embed.playlist,
+    ...(typeof embed.thumbnail === "string" && {
+      thumbnail: embed.thumbnail,
+    }),
+    ...(typeof embed.alt === "string" && { alt: embed.alt }),
+  };
 }

@@ -1,6 +1,11 @@
 import { login } from "./login.ts";
 import { BLUESKY_SERVICE, IS_DEV } from "./constants.ts";
-import { getEmbedImages, toUTCString, uriToPostLink } from "./utils.ts";
+import {
+  getEmbedImages,
+  getEmbedVideo,
+  toUTCString,
+  uriToPostLink,
+} from "./utils.ts";
 
 import { sanitize, tagNoVoid as tag } from "markup_tag";
 
@@ -39,6 +44,7 @@ function getPost(
   const isReply = AppBskyFeedPost.isRecord(post.record) && post.record.reply;
 
   const media = getEmbedImages(post.embed);
+  const video = getEmbedVideo(post.embed);
 
   const mediastr = (media.length > 0)
     ? tag(
@@ -56,6 +62,7 @@ function getPost(
       }),
     )
     : "";
+  const videostr = video ? processVideo(video) : "";
 
   return {
     author: author,
@@ -64,6 +71,8 @@ function getPost(
     isReply: isReply,
     mediaarr: media,
     media: mediastr,
+    video: videostr,
+    videoarr: video ? [video] : [],
     quote: getQuotePost(post, fullMedia, includeEmbed),
     embed: embedstr,
   };
@@ -97,6 +106,7 @@ function getQuotePost(
     quotePost.value.reply;
 
   const medias: ReturnType<typeof getEmbedImages> = [];
+  const videos: ReturnType<typeof getEmbedVideo>[] = [];
   let embedstr = "";
   if (quotePost.embeds) {
     quotePost.embeds.forEach((embed) => {
@@ -111,6 +121,7 @@ function getQuotePost(
       }
 
       medias.push(...getEmbedImages(embed));
+      videos.push(getEmbedVideo(embed));
     });
   }
 
@@ -130,15 +141,35 @@ function getQuotePost(
       }),
     )
     : "";
+  const videostr = videos.filter((video) => video !== undefined)
+    .map(processVideo).join("");
 
   return {
     uri: quotePost.uri,
     author: author,
     text: text,
     media: mediastr,
+    video: videostr,
     isReply: isReply,
     embed: embedstr,
   };
+}
+
+function processVideo(video: NonNullable<ReturnType<typeof getEmbedVideo>>) {
+  return tag(
+    "video",
+    {
+      controls: "",
+      ...(video.thumbnail && { poster: video.thumbnail }),
+      style: "max-width: 100%; height: auto;",
+      preload: "metadata",
+    },
+    tag(
+      "source",
+      { src: video.playlist, type: "application/x-mpegURL" },
+    ),
+    "Your browser does not support HTML5 video playback.",
+  );
 }
 
 function processText(
@@ -274,6 +305,7 @@ function genMainContent(
       ":<br>",
       tag("p", post.text, post.embed),
       post.media,
+      post.video,
     ),
     (post.quote)
       ? tag(
@@ -289,6 +321,7 @@ function genMainContent(
         ":<br>",
         tag("p", post.quote.text, post.quote.embed),
         post.quote.media,
+        post.quote.video,
       )
       : "",
     (replyContext && reply)
@@ -305,6 +338,7 @@ function genMainContent(
         ":<br>",
         tag("p", reply.text, reply.embed),
         reply.media,
+        reply.video,
         (reply.quote)
           ? tag(
             "div",
@@ -319,6 +353,7 @@ function genMainContent(
             ":<br>",
             tag("p", reply.quote.text, reply.quote.embed),
             reply.quote.media,
+            reply.quote.video,
           )
           : "",
       )
@@ -446,8 +481,9 @@ Deno.serve(async (request: Request) => {
         AppBskyFeedPost.isRecord(firstPost.record)
         ? tag("lastBuildDate", toUTCString(firstPost.record.createdAt))
         : "",
-      ...feeds.map(({ post, reason, reply }) =>
-        tag(
+      ...feeds.map(({ post, reason, reply }) => {
+        const postContent = getPost(post);
+        return tag(
           "item",
           tag("title", genTitle({ did, handle }, { post, reason, reply })),
           tag(
@@ -461,10 +497,13 @@ Deno.serve(async (request: Request) => {
               includeEmbed,
             ),
           ),
-          ...getPost(post).mediaarr.map((image) =>
+          ...postContent.mediaarr.map((image) =>
             `<enclosure type="image/jpeg" length="0" url="${
               fullMedia ? image.fullsize : image.thumb
             }"/>`
+          ).join(""),
+          ...postContent.videoarr.map((video) =>
+            `<enclosure type="application/x-mpegURL" length="0" url="${video.playlist}"/>`
           ).join(""),
           tag("link", uriToPostLink(post.uri, usePsky)),
           tag(
@@ -477,8 +516,8 @@ Deno.serve(async (request: Request) => {
             ? tag("pubDate", toUTCString(post.record.createdAt))
             : "",
           tag("dc:creator", post.author.handle),
-        )
-      ),
+        );
+      }),
     ),
   );
   return new Response(prefix + res, {

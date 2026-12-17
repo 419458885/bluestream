@@ -2,6 +2,7 @@ import { assertEquals } from "std/assert/mod.ts";
 import {
   getDidFromUri,
   getEmbedImages,
+  getEmbedVideo,
   toUTCString,
   uriToPostLink,
 } from "./utils.ts";
@@ -68,4 +69,33 @@ Deno.test("getEmbedImages supports legacy and wrapped image embeds", () => {
     fullsize: "https://cdn.example/full.jpg",
     alt: "legacy image",
   }]);
+});
+
+Deno.test("getEmbedVideo supports video embeds", () => {
+  assertEquals(
+    getEmbedVideo({
+      $type: "app.bsky.embed.video#view",
+      playlist: "https://video.bsky.app/watch/did:plc:user/cid/playlist.m3u8",
+      thumbnail: "https://video.bsky.app/watch/did:plc:user/cid/thumbnail.jpg",
+      alt: "video description",
+    }),
+    {
+      playlist: "https://video.bsky.app/watch/did:plc:user/cid/playlist.m3u8",
+      thumbnail: "https://video.bsky.app/watch/did:plc:user/cid/thumbnail.jpg",
+      alt: "video description",
+    },
+  );
+});
+
+Deno.test("getEmbedVideo supports video in record-with-media embeds", () => {
+  assertEquals(
+    getEmbedVideo({
+      $type: "app.bsky.embed.recordWithMedia#view",
+      media: {
+        $type: "app.bsky.embed.video#view",
+        playlist: "https://video.bsky.app/playlist.m3u8",
+      },
+    }),
+    { playlist: "https://video.bsky.app/playlist.m3u8" },
+  );
 });
